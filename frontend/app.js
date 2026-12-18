@@ -4,6 +4,9 @@
 // Адрес бэкенда на Render. Для локального теста можно вернуть http://localhost:3000
 const BACKEND_URL = 'https://vk-dashcam-backend.onrender.com';
 
+// ID мини-приложения ВКонтакте (vk.com/editapp)
+const APP_ID = 54976670;
+
 // Запускаем мост VK — через него приложение получает данные пользователя
 let bridge = null;
 if (window.vkBridge) {
@@ -59,7 +62,7 @@ async function init() {
   try {
     // Получаем токен пользователя — он нужен бэкенду для постинга в группу
     const tokenData = await bridge.send('VKWebAppGetAuthToken', {
-      app_id: Number(new URLSearchParams(location.search).get('vk_app_id')) || 0,
+      app_id: APP_ID,
       scope: 'video,wall,groups',
     });
     // Сохраняем токен для дальнейшей передачи на бэкенд
