@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Видеорегистратор → VK</title>
+
+  <!-- VKUI — готовая библиотека для красивого вида внутри ВКонтакте -->
+  <link rel="stylesheet" href="https://unpkg.com/@vkontakte/vkui/dist/vkui.css" />
+  <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="vkui">
+
+    <!-- Шапка -->
+    <header class="header">
+      <h1>🚗 Видеорегистратор</h1>
+      <p class="subtitle">Скачай видео с регистратора и отправь в группу ВК</p>
+    </header>
+
+    <!-- Универсальный режим: видео уже есть на телефоне -->
+    <section class="card">
+      <h2>Быстрая отправка (любой регистратор)</h2>
+      <p class="hint">Сначала сохраните видео с регистратора на телефон,
+        затем выберите его здесь.</p>
+      <input id="videoFile" type="file" accept="video/*" />
+      <label>
+        Подпись к посту:
+        <input id="localCaption" type="text" placeholder="Например: ДТП на Ленина, 5" />
+      </label>
+      <button id="localUploadBtn" class="btn btn-primary">⬆ Отправить видео в группу</button>
+      <div id="localUploadStatus" class="status"></div>
+    </section>
+
+    <!-- Шаг 1: Подключение к регистратору -->
+    <section class="card">
+      <h2>Прямое подключение (для поддерживаемых моделей)</h2>
+      <label>
+        Модель регистратора:
+        <select id="dashcamModel">
+          <option value="">Автоопределение</option>
+        </select>
+      </label>
+      <label>
+        IP регистратора:
+        <input id="dashcamIp" type="text" placeholder="192.168.0.1" />
+      </label>
+      <button id="connectBtn" class="btn">Подключиться</button>
+      <div id="connectStatus" class="status"></div>
+    </section>
+
+    <!-- Шаг 2: Список файлов -->
+    <section class="card hidden" id="filesCard">
+      <h2>2. Записи на регистраторе</h2>
+      <ul id="fileList" class="file-list"></ul>
+    </section>
+
+    <!-- Шаг 3: Отправка в VK -->
+    <section class="card hidden" id="uploadCard">
+      <h2>3. Отправить в группу</h2>
+      <label>
+        Подпись к посту:
+        <input id="caption" type="text" placeholder="Например: ДТП на Ленина, 5" />
+      </label>
+      <button id="uploadBtn" class="btn btn-primary">⬆ Отправить выбранное видео</button>
+      <div id="uploadStatus" class="status"></div>
+    </section>
+
+    <footer class="footer">
+      <small>Бэкенд: <span id="backendUrl">не настроен</span></small>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

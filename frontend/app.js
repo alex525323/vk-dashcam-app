@@ -1,0 +1,201 @@
+// Логика мини-приложения: подключение к регистратору и отправка видео в VK.
+// Все комментарии на русском — можно править даже без опыта.
+
+// !!! ВАЖНО !!!
+// Укажите здесь адрес вашего бэкенда. Для локального теста — адрес вашего ПК
+// в домашней сети, например http://192.168.1.50:3000
+// В продакшене (VK Cloud) — постоянный HTTPS-адрес функции.
+const BACKEND_URL = 'http://localhost:3000';
+
+// Запускаем мост VK — через него приложение получает данные пользователя
+let bridge = null;
+if (window.vkBridge) {
+  bridge = window.vkBridge;
+} else {
+  // Если мини-приложение открыто не внутри ВК, vkBridge может не существовать —
+  // тогда работаем в режиме "локального теста" в обычном браузере.
+  console.warn('vkBridge не найден. Запуск в тестовом режиме.');
+}
+
+let selectedFile = null;   // выбранный файл на регистраторе
+let userVkId = null;       // ID пользователя ВК
+
+// ---------- Утилиты ----------
+
+function setStatus(el, text, type = '') {
+  el.textContent = text;
+  el.className = 'status' + (type ? ' ' + type : '');
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(`${BACKEND_URL}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Ошибка сервера');
+  return data;
+}
+
+// ---------- Инициализация ----------
+
+document.getElementById('backendUrl').textContent = BACKEND_URL;
+
+async function loadModels() {
+  try {
+    const data = await api('/api/dashcam/models');
+    const select = document.getElementById('dashcamModel');
+    data.models.forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = `${m.brand} — ${m.model}`;
+      select.appendChild(opt);
+    });
+  } catch (e) {
+    console.warn('Не удалось загрузить список моделей:', e);
+  }
+}
+
+async function init() {
+  loadModels();
+  if (!bridge) return;
+  try {
+    // Получаем токен пользователя — он нужен бэкенду для постинга в группу
+    const tokenData = await bridge.send('VKWebAppGetAuthToken', {
+      app_id: Number(new URLSearchParams(location.search).get('vk_app_id')) || 0,
+      scope: 'video,wall,groups',
+    });
+    // Сохраняем токен для дальнейшей передачи на бэкенд
+    window.__vkToken = tokenData.access_token;
+  } catch (e) {
+    console.warn('Не удалось получить токен ВК:', e);
+  }
+
+  try {
+    const user = await bridge.send('VKWebAppGetUserInfo');
+    userVkId = user.id;
+  } catch (e) {
+    console.warn('Не удалось получить данные пользователя:', e);
+  }
+}
+
+// ---------- Шаг 1: Подключение ----------
+
+document.getElementById('connectBtn').addEventListener('click', async () => {
+  const ip = document.getElementById('dashcamIp').value.trim();
+  const model = document.getElementById('dashcamModel').value;
+  const status = document.getElementById('connectStatus');
+  const btn = document.getElementById('connectBtn');
+
+  if (!ip) { setStatus(status, 'Введите IP регистратора', 'error'); return; }
+
+  btn.disabled = true;
+  setStatus(status, 'Подключаюсь…', 'loading');
+  try {
+    const data = await api('/api/dashcam/connect', {
+      method: 'POST',
+      body: JSON.stringify({ ip, model }),
+    });
+    setStatus(status, 'Подключено! Найдено записей: ' + (data.files?.length ?? '?'), 'ok');
+    renderFiles(data.files || []);
+    document.getElementById('filesCard').classList.remove('hidden');
+    document.getElementById('uploadCard').classList.remove('hidden');
+  } catch (e) {
+    setStatus(status, e.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---------- Шаг 2: Список файлов ----------
+
+function renderFiles(files) {
+  const list = document.getElementById('fileList');
+  list.innerHTML = '';
+  files.forEach((f) => {
+    const li = document.createElement('li');
+    li.textContent = f.name || f;
+    li.onclick = () => {
+      document.querySelectorAll('.file-list li').forEach(x => x.classList.remove('selected'));
+      li.classList.add('selected');
+      selectedFile = f.name || f;
+    };
+    list.appendChild(li);
+  });
+}
+
+// ---------- Шаг 3: Отправка в VK ----------
+
+document.getElementById('uploadBtn').addEventListener('click', async () => {
+  const ip = document.getElementById('dashcamIp').value.trim();
+  const model = document.getElementById('dashcamModel').value;
+  const caption = document.getElementById('caption').value.trim();
+  const status = document.getElementById('uploadStatus');
+  const btn = document.getElementById('uploadBtn');
+
+  if (!selectedFile) { setStatus(status, 'Сначала выберите файл', 'error'); return; }
+  if (!userVkId && !window.__vkToken) {
+    setStatus(status, 'Откройте приложение внутри ВКонтакте — нужен ваш профиль', 'error');
+    return;
+  }
+
+  btn.disabled = true;
+  setStatus(status, 'Загружаю видео в ВК… Это может занять пару минут', 'loading');
+  try {
+    await api('/api/dashcam/upload', {
+      method: 'POST',
+      body: JSON.stringify({
+        ip,
+        fileName: selectedFile,
+        userId: userVkId,
+        caption,
+        model,
+        vkToken: window.__vkToken, // токен пользователя — бэкенд будет использовать его
+      }),
+    });
+    setStatus(status, 'Готово! Видео опубликовано в группе 🎉', 'ok');
+  } catch (e) {
+    setStatus(status, 'Ошибка: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---------- Универсальная отправка: файл с телефона ----------
+
+document.getElementById('localUploadBtn').addEventListener('click', async () => {
+  const fileInput = document.getElementById('videoFile');
+  const caption = document.getElementById('localCaption').value.trim();
+  const status = document.getElementById('localUploadStatus');
+  const btn = document.getElementById('localUploadBtn');
+  const file = fileInput.files[0];
+
+  if (!file) { setStatus(status, 'Выберите видеофайл', 'error'); return; }
+  if (!file.type.startsWith('video/')) {
+    setStatus(status, 'Это не видеофайл. Выберите видео.', 'error');
+    return;
+  }
+
+  btn.disabled = true;
+  setStatus(status, 'Загружаю в ВК… Это может занять пару минут', 'loading');
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/vk/upload-video`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(file.name),
+        'X-Caption': encodeURIComponent(caption),
+      },
+      body: file,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Ошибка сервера');
+    setStatus(status, 'Готово! Видео опубликовано в группе 🎉', 'ok');
+  } catch (e) {
+    setStatus(status, 'Ошибка: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+init();
