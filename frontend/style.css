@@ -78,6 +78,31 @@ input[type="text"], select {
 .status.ok { color: #16a34a; }
 .status.loading { color: #4a76a8; }
 
+.progress-wrap {
+  margin-top: 10px;
+  background: #e5e7eb;
+  border-radius: 8px;
+  height: 22px;
+  position: relative;
+  overflow: hidden;
+}
+.progress-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #07f, #4a76a8);
+  border-radius: 8px;
+  transition: width .2s ease;
+}
+.progress-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  font-weight: 600;
+  color: #1f2937;
+}
+
 .hidden { display: none; }
 
 .footer { text-align: center; color: #9ca3af; margin-top: 16px; }

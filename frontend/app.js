@@ -40,6 +40,60 @@ async function api(path, options = {}) {
   return data;
 }
 
+// Загрузка видеофайла на бэкенд с отслеживанием прогресса (XHR)
+function uploadVideo(file, caption, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${BACKEND_URL}/api/vk/upload-video`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+    xhr.setRequestHeader('X-Caption', encodeURIComponent(caption));
+    xhr.setRequestHeader('X-Vk-Token', window.__vkToken || '');
+    xhr.setRequestHeader('X-Community-Token', window.__communityToken || '');
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) onProgress(e.loaded, e.total);
+    };
+    xhr.onload = () => {
+      try {
+        const data = JSON.parse(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        else reject(new Error(data.error || `Ошибка сервера (${xhr.status})`));
+      } catch {
+        reject(new Error('Сервер ответил непонятно. Попробуйте ещё раз.'));
+      }
+    };
+    xhr.onerror = () => reject(new Error('network'));
+    xhr.ontimeout = () => reject(new Error('timeout'));
+    xhr.timeout = 600000; // 10 минут на большие файлы
+    xhr.send(file);
+  });
+}
+
+// Переводит технические ошибки в понятные русские сообщения
+function friendlyError(e) {
+  const msg = (e && e.message) || '';
+  if (msg === 'network' || msg === 'Failed to fetch' || msg === 'timeout') {
+    return 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.';
+  }
+  if (/invalid access_token|authorization failed|another ip/i.test(msg)) {
+    return 'ВК не принял токен доступа. Закройте и снова откройте приложение, затем повторите.';
+  }
+  if (/non-standalone|Access denied|Permission/i.test(msg)) {
+    return 'Недостаточно прав. Убедитесь, что вы администратор группы, и попробуйте снова.';
+  }
+  if (/video.save|video_file|incorrect video/i.test(msg)) {
+    return 'ВК не смог обработать видео. Возможно, файл повреждён — попробуйте другой.';
+  }
+  if (/Пустое видео/.test(msg)) {
+    return 'Файл видео пустой или не загрузился. Попробуйте выбрать другой файл.';
+  }
+  if (/502|503|Bad Gateway|timeout/i.test(msg)) {
+    return 'Сервер сейчас просыпается (бесплатный хостинг). Подождите минуту и попробуйте снова.';
+  }
+  return 'Что-то пошло не так: ' + msg;
+}
+
 // ---------- Инициализация ----------
 
 document.getElementById('backendUrl').textContent = BACKEND_URL;
@@ -123,7 +177,7 @@ document.getElementById('connectBtn').addEventListener('click', async () => {
     document.getElementById('filesCard').classList.remove('hidden');
     document.getElementById('uploadCard').classList.remove('hidden');
   } catch (e) {
-    setStatus(status, e.message, 'error');
+    setStatus(status, friendlyError(e), 'error');
   } finally {
     btn.disabled = false;
   }
@@ -179,7 +233,7 @@ document.getElementById('uploadBtn').addEventListener('click', async () => {
     await postToWall(data.attachment, caption || 'Видео с регистратора');
     setStatus(status, 'Готово! Видео опубликовано в группе 🎉', 'ok');
   } catch (e) {
-    setStatus(status, 'Ошибка: ' + e.message, 'error');
+    setStatus(status, friendlyError(e), 'error');
   } finally {
     btn.disabled = false;
   }
@@ -256,29 +310,36 @@ document.getElementById('localUploadBtn').addEventListener('click', async () => 
   }
 
   btn.disabled = true;
-  setStatus(status, 'Загружаю в ВК… Это может занять пару минут', 'loading');
+  const progressWrap = document.getElementById('localProgressWrap');
+  const progressBar = document.getElementById('localProgress');
+  const progressText = document.getElementById('localProgressText');
+  progressWrap.classList.remove('hidden');
+  progressBar.style.width = '0%';
+  progressText.textContent = '0%';
+  setStatus(status, 'Загружаю видео на сервер…', 'loading');
+
   try {
-    const res = await fetch(`${BACKEND_URL}/api/vk/upload-video`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'X-File-Name': encodeURIComponent(file.name),
-        'X-Caption': encodeURIComponent(caption),
-        'X-Vk-Token': window.__vkToken || '',
-        'X-Community-Token': window.__communityToken || '',
-      },
-      body: file,
+    // XHR — нужен для отслеживания прогресса загрузки файла
+    const data = await uploadVideo(file, caption, (loaded, total) => {
+      const pct = total ? Math.round((loaded / total) * 100) : 0;
+      progressBar.style.width = pct + '%';
+      progressText.textContent = pct + '%';
+      setStatus(status, `Загрузка на сервер: ${pct}%`, 'loading');
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Ошибка сервера');
+
+    progressBar.style.width = '100%';
+    progressText.textContent = '100%';
+    setStatus(status, 'Видео загружено в ВК. Публикую пост…', 'loading');
 
     // Публикуем пост на стене группы с устройства пользователя
     // (токен привязан к его IP — с сервера ВК бы отклонил запрос)
     await postToWall(data.attachment, caption);
 
     setStatus(status, 'Готово! Видео опубликовано в группе 🎉', 'ok');
+    progressWrap.classList.add('hidden');
   } catch (e) {
-    setStatus(status, 'Ошибка: ' + e.message, 'error');
+    progressWrap.classList.add('hidden');
+    setStatus(status, friendlyError(e), 'error');
   } finally {
     btn.disabled = false;
   }
