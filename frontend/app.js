@@ -192,17 +192,29 @@ document.getElementById('uploadBtn').addEventListener('click', async () => {
   }
 });
 
-// ---------- Прямой вызов VK API с клиента ----------
+// ---------- Вызов VK API с клиента через JSONP ----------
 // Токен пользователя привязан к IP устройства, поэтому wall.post
-// выполняем прямо с телефона — api.vk.com разрешает CORS для GET-запросов.
-async function vkApiClient(method, params, token) {
-  const qs = new URLSearchParams({ ...params, v: '5.199' });
-  const res = await fetch(`https://api.vk.com/method/${method}?${qs}`, {
-    headers: { Authorization: `Bearer ${token}` },
+// выполняем прямо с телефона. JSONP работает через <script> — CORS не мешает.
+function vkApiClient(method, params, token) {
+  return new Promise((resolve, reject) => {
+    const cbName = 'vk_cb_' + Date.now();
+    const script = document.createElement('script');
+    window[cbName] = (data) => {
+      delete window[cbName];
+      script.remove();
+      if (data.error) reject(new Error(`VK API ${method}: ${data.error.error_msg}`));
+      else resolve(data.response);
+    };
+    const qs = new URLSearchParams({
+      ...params,
+      access_token: token,
+      v: '5.199',
+      callback: cbName,
+    });
+    script.src = `https://api.vk.com/method/${method}?${qs}`;
+    script.onerror = () => reject(new Error('VK API: ошибка сети'));
+    document.head.appendChild(script);
   });
-  const data = await res.json();
-  if (data.error) throw new Error(`VK API ${method}: ${data.error.error_msg}`);
-  return data.response;
 }
 
 // ---------- Универсальная отправка: файл с телефона ----------
