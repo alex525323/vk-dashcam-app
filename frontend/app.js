@@ -185,6 +185,7 @@ document.getElementById('localUploadBtn').addEventListener('click', async () => 
         'Content-Type': 'application/octet-stream',
         'X-File-Name': encodeURIComponent(file.name),
         'X-Caption': encodeURIComponent(caption),
+        'X-Vk-Token': window.__vkToken || '',
       },
       body: file,
     });

@@ -19,10 +19,12 @@ const GROUP_ID = process.env.VK_GROUP_ID;
 
 // ---------- Вспомогательные функции ----------
 
-// Универсальный вызов VK API
-async function vkApi(method, params = {}) {
+// Универсальный вызов VK API.
+// token — токен пользователя из мини-приложения (передаётся фронтендом),
+// либо серверный VK_TOKEN как запасной вариант.
+async function vkApi(method, params = {}, token = VK_TOKEN) {
   const { data } = await axios.get(`https://api.vk.com/method/${method}`, {
-    params: { ...params, access_token: VK_TOKEN, v: '5.199' },
+    params: { ...params, access_token: token, v: '5.199' },
   });
   if (data.error) {
     throw new Error(`VK API ${method}: ${data.error.error_msg}`);
@@ -83,7 +85,7 @@ app.post('/api/dashcam/connect', async (req, res) => {
 
 // 2. Скачивание файла с регистратора и отправка его в VK
 app.post('/api/dashcam/upload', async (req, res) => {
-  const { ip, fileName, userId, caption, model } = req.body;
+  const { ip, fileName, userId, caption, model, vkToken } = req.body;
   if (!ip || !fileName || !userId) {
     return res.status(400).json({ error: 'Нужны ip, fileName и userId' });
   }
@@ -101,7 +103,8 @@ app.post('/api/dashcam/upload', async (req, res) => {
     });
 
     // Получаем адрес для загрузки видео в VK
-    const uploadServer = await vkApi('video.save', { name: fileName, group_id: GROUP_ID });
+    const userToken = vkToken || VK_TOKEN;
+    const uploadServer = await vkApi('video.save', { name: fileName, group_id: GROUP_ID }, userToken);
 
     // Загружаем файл на сервер VK
     const form = new FormData();
@@ -116,7 +119,7 @@ app.post('/api/dashcam/upload', async (req, res) => {
       name: fileName,
       group_id: GROUP_ID,
       video_file: saved.video_file ?? saved.save_result,
-    });
+    }, userToken);
 
     // Публикуем запись на стене группы с видео
     await vkApi('wall.post', {
@@ -124,7 +127,7 @@ app.post('/api/dashcam/upload', async (req, res) => {
       from_group: 1,
       message: caption || 'Видео с регистратора',
       attachments: `video${videoResp.owner_id}_${videoResp.video_id}`,
-    });
+    }, userToken);
 
     res.json({ ok: true, video: videoResp });
   } catch (e) {
@@ -139,6 +142,7 @@ app.post('/api/vk/upload-video', async (req, res) => {
   try {
     const fileName = decodeURIComponent(req.headers['x-file-name'] || 'dashcam.mp4');
     const caption = decodeURIComponent(req.headers['x-caption'] || '');
+    const userToken = req.headers['x-vk-token'] || VK_TOKEN;
     const videoBuffer = req.body;
 
     if (!videoBuffer || !videoBuffer.length) {
@@ -146,7 +150,7 @@ app.post('/api/vk/upload-video', async (req, res) => {
     }
 
     // 1. Получаем сервер загрузки
-    const save1 = await vkApi('video.save', { name: fileName, group_id: GROUP_ID });
+    const save1 = await vkApi('video.save', { name: fileName, group_id: GROUP_ID }, userToken);
     const uploadUrl = save1.upload_url;
 
     // 2. Загружаем видео
@@ -162,7 +166,7 @@ app.post('/api/vk/upload-video', async (req, res) => {
       name: fileName,
       group_id: GROUP_ID,
       video_file: up.video_file ?? up.save_result,
-    });
+    }, userToken);
     const attachment = `video${saved.owner_id}_${saved.video_id}`;
 
     // 4. Постим на стену группы
@@ -171,7 +175,7 @@ app.post('/api/vk/upload-video', async (req, res) => {
       from_group: 1,
       message: caption,
       attachments: attachment,
-    });
+    }, userToken);
 
     res.json({ ok: true, postId: post.post_id, attachment });
   } catch (e) {
