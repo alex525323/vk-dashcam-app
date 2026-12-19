@@ -176,14 +176,7 @@ document.getElementById('uploadBtn').addEventListener('click', async () => {
       }),
     });
     // Публикуем пост на стене группы с устройства пользователя
-    const token = window.__communityToken || window.__vkToken;
-    if (!token) throw new Error('Нет токена ВК — откройте приложение внутри ВКонтакте');
-    await vkApiClient('wall.post', {
-      owner_id: `-${GROUP_ID}`,
-      from_group: 1,
-      message: caption || 'Видео с регистратора',
-      attachments: data.attachment,
-    }, token);
+    await postToWall(data.attachment, caption || 'Видео с регистратора');
     setStatus(status, 'Готово! Видео опубликовано в группе 🎉', 'ok');
   } catch (e) {
     setStatus(status, 'Ошибка: ' + e.message, 'error');
@@ -215,6 +208,28 @@ function vkApiClient(method, params, token) {
     script.onerror = () => reject(new Error('VK API: ошибка сети'));
     document.head.appendChild(script);
   });
+}
+
+// Публикация поста на стене группы.
+// Пробуем ключ сообщества, затем токен пользователя — у них разные права.
+async function postToWall(attachment, caption) {
+  const tokens = [window.__communityToken, window.__vkToken].filter(Boolean);
+  if (!tokens.length) throw new Error('Нет токена ВК — откройте приложение внутри ВКонтакте');
+  let lastError = null;
+  for (const token of tokens) {
+    try {
+      await vkApiClient('wall.post', {
+        owner_id: `-${GROUP_ID}`,
+        from_group: 1,
+        message: caption,
+        attachments: attachment,
+      }, token);
+      return;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError;
 }
 
 // ---------- Универсальная отправка: файл с телефона ----------
@@ -251,14 +266,7 @@ document.getElementById('localUploadBtn').addEventListener('click', async () => 
 
     // Публикуем пост на стене группы с устройства пользователя
     // (токен привязан к его IP — с сервера ВК бы отклонил запрос)
-    const token = window.__communityToken || window.__vkToken;
-    if (!token) throw new Error('Нет токена ВК — откройте приложение внутри ВКонтакте');
-    await vkApiClient('wall.post', {
-      owner_id: `-${GROUP_ID}`,
-      from_group: 1,
-      message: caption,
-      attachments: data.attachment,
-    }, token);
+    await postToWall(data.attachment, caption);
 
     setStatus(status, 'Готово! Видео опубликовано в группе 🎉', 'ok');
   } catch (e) {
