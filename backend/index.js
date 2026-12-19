@@ -174,6 +174,24 @@ app.post('/api/vk/upload-video', async (req, res) => {
   }
 });
 
+// Пост на стену группы серверным ключом сообщества.
+// Ключ сообщества не привязан к IP — в отличие от пользовательских токенов.
+app.post('/api/vk/post-to-wall', async (req, res) => {
+  const { attachment, caption } = req.body;
+  if (!attachment) return res.status(400).json({ error: 'Нет attachment' });
+  try {
+    const post = await vkApi('wall.post', {
+      owner_id: `-${GROUP_ID}`,
+      from_group: 1,
+      message: caption || '',
+      attachments: attachment,
+    });
+    res.json({ ok: true, postId: post.post_id });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`Сервер запущен: http://localhost:${PORT}`);

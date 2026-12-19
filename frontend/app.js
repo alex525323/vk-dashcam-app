@@ -229,7 +229,15 @@ async function postToWall(attachment, caption) {
       lastError = e;
     }
   }
-  throw lastError;
+  // Последний вариант: серверный ключ сообщества (не привязан к IP)
+  try {
+    await api('/api/vk/post-to-wall', {
+      method: 'POST',
+      body: JSON.stringify({ attachment, caption }),
+    });
+  } catch (e) {
+    throw lastError || e;
+  }
 }
 
 // ---------- Универсальная отправка: файл с телефона ----------
