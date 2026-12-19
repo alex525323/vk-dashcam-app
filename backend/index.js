@@ -143,6 +143,8 @@ app.post('/api/vk/upload-video', async (req, res) => {
     const fileName = decodeURIComponent(req.headers['x-file-name'] || 'dashcam.mp4');
     const caption = decodeURIComponent(req.headers['x-caption'] || '');
     const userToken = req.headers['x-vk-token'] || VK_TOKEN;
+    // Ключ сообщества — для постинга в группу от её имени (если мини-приложение его передало)
+    const communityToken = req.headers['x-community-token'] || null;
     const videoBuffer = req.body;
 
     if (!videoBuffer || !videoBuffer.length) {
@@ -169,13 +171,21 @@ app.post('/api/vk/upload-video', async (req, res) => {
     }, userToken);
     const attachment = `video${saved.owner_id}_${saved.video_id}`;
 
-    // 4. Постим на стену группы
-    const post = await vkApi('wall.post', {
+    // 4. Постим на стену группы.
+    // Сначала пробуем ключ сообщества (пост от имени группы), затем токен пользователя.
+    const postParams = {
       owner_id: `-${GROUP_ID}`,
       from_group: 1,
       message: caption,
       attachments: attachment,
-    }, userToken);
+    };
+    let post;
+    try {
+      post = await vkApi('wall.post', postParams, communityToken || userToken);
+    } catch (e) {
+      if (!communityToken) throw e;
+      post = await vkApi('wall.post', postParams, userToken);
+    }
 
     res.json({ ok: true, postId: post.post_id, attachment });
   } catch (e) {

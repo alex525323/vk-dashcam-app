@@ -7,6 +7,9 @@ const BACKEND_URL = 'https://vk-dashcam-backend.onrender.com';
 // ID мини-приложения ВКонтакте (vk.com/editapp)
 const APP_ID = 54976670;
 
+// ID группы ВКонтакте, в которую публикуем видео
+const GROUP_ID = 244315810;
+
 // Запускаем мост VK — через него приложение получает данные пользователя
 let bridge = null;
 if (window.vkBridge) {
@@ -67,6 +70,17 @@ async function init() {
     });
     // Сохраняем токен для дальнейшей передачи на бэкенд
     window.__vkToken = tokenData.access_token;
+
+    // Получаем ключ доступа сообщества — он позволяет постить в группу
+    // от имени группы без серверного токена
+    try {
+      const community = await bridge.send('VKWebAppGetCommunityToken', {
+        group_id: GROUP_ID,
+      });
+      window.__communityToken = community.access_token;
+    } catch (e) {
+      console.warn('Не удалось получить ключ сообщества:', e);
+    }
   } catch (e) {
     console.warn('Не удалось получить токен ВК:', e);
   }
@@ -186,6 +200,7 @@ document.getElementById('localUploadBtn').addEventListener('click', async () => 
         'X-File-Name': encodeURIComponent(file.name),
         'X-Caption': encodeURIComponent(caption),
         'X-Vk-Token': window.__vkToken || '',
+        'X-Community-Token': window.__communityToken || '',
       },
       body: file,
     });
