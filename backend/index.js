@@ -24,7 +24,8 @@ const GROUP_ID = process.env.VK_GROUP_ID;
 // либо серверный VK_TOKEN как запасной вариант.
 async function vkApi(method, params = {}, token = VK_TOKEN) {
   const { data } = await axios.get(`https://api.vk.com/method/${method}`, {
-    params: { ...params, access_token: token, v: '5.199' },
+    params: { ...params, v: '5.199' },
+    headers: { Authorization: `Bearer ${token}` },
   });
   if (data.error) {
     throw new Error(`VK API ${method}: ${data.error.error_msg}`);
