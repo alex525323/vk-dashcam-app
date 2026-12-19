@@ -62,6 +62,14 @@ async function loadModels() {
 async function init() {
   loadModels();
   if (!bridge) return;
+
+  // Обязательно: инициализация моста VK — без этого приложение не считается запущенным
+  try {
+    await bridge.send('VKWebAppInit');
+  } catch (e) {
+    console.warn('VKWebAppInit:', e);
+  }
+
   try {
     // Получаем токен пользователя — он нужен бэкенду для постинга в группу
     const tokenData = await bridge.send('VKWebAppGetAuthToken', {
