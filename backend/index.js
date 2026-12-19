@@ -122,15 +122,8 @@ app.post('/api/dashcam/upload', async (req, res) => {
       video_file: saved.video_file ?? saved.save_result,
     }, userToken);
 
-    // Публикуем запись на стене группы с видео
-    await vkApi('wall.post', {
-      owner_id: `-${GROUP_ID}`,
-      from_group: 1,
-      message: caption || 'Видео с регистратора',
-      attachments: `video${videoResp.owner_id}_${videoResp.video_id}`,
-    }, userToken);
-
-    res.json({ ok: true, video: videoResp });
+    // Пост на стену делает фронтенд (токен привязан к IP устройства)
+    res.json({ ok: true, attachment: `video${videoResp.owner_id}_${videoResp.video_id}` });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: e.message });
@@ -172,23 +165,9 @@ app.post('/api/vk/upload-video', async (req, res) => {
     }, userToken);
     const attachment = `video${saved.owner_id}_${saved.video_id}`;
 
-    // 4. Постим на стену группы.
-    // Сначала пробуем ключ сообщества (пост от имени группы), затем токен пользователя.
-    const postParams = {
-      owner_id: `-${GROUP_ID}`,
-      from_group: 1,
-      message: caption,
-      attachments: attachment,
-    };
-    let post;
-    try {
-      post = await vkApi('wall.post', postParams, communityToken || userToken);
-    } catch (e) {
-      if (!communityToken) throw e;
-      post = await vkApi('wall.post', postParams, userToken);
-    }
-
-    res.json({ ok: true, postId: post.post_id, attachment });
+    // Пост на стену делает фронтенд: токен пользователя привязан к IP телефона,
+    // поэтому wall.post с сервера был бы отклонён ВК.
+    res.json({ ok: true, attachment });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: e.message });

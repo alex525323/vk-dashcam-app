@@ -164,7 +164,7 @@ document.getElementById('uploadBtn').addEventListener('click', async () => {
   btn.disabled = true;
   setStatus(status, 'Загружаю видео в ВК… Это может занять пару минут', 'loading');
   try {
-    await api('/api/dashcam/upload', {
+    const data = await api('/api/dashcam/upload', {
       method: 'POST',
       body: JSON.stringify({
         ip,
@@ -175,6 +175,15 @@ document.getElementById('uploadBtn').addEventListener('click', async () => {
         vkToken: window.__vkToken, // токен пользователя — бэкенд будет использовать его
       }),
     });
+    // Публикуем пост на стене группы с устройства пользователя
+    const token = window.__communityToken || window.__vkToken;
+    if (!token) throw new Error('Нет токена ВК — откройте приложение внутри ВКонтакте');
+    await vkApiClient('wall.post', {
+      owner_id: `-${GROUP_ID}`,
+      from_group: 1,
+      message: caption || 'Видео с регистратора',
+      attachments: data.attachment,
+    }, token);
     setStatus(status, 'Готово! Видео опубликовано в группе 🎉', 'ok');
   } catch (e) {
     setStatus(status, 'Ошибка: ' + e.message, 'error');
@@ -182,6 +191,19 @@ document.getElementById('uploadBtn').addEventListener('click', async () => {
     btn.disabled = false;
   }
 });
+
+// ---------- Прямой вызов VK API с клиента ----------
+// Токен пользователя привязан к IP устройства, поэтому wall.post
+// выполняем прямо с телефона — api.vk.com разрешает CORS для GET-запросов.
+async function vkApiClient(method, params, token) {
+  const qs = new URLSearchParams({ ...params, v: '5.199' });
+  const res = await fetch(`https://api.vk.com/method/${method}?${qs}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(`VK API ${method}: ${data.error.error_msg}`);
+  return data.response;
+}
 
 // ---------- Универсальная отправка: файл с телефона ----------
 
@@ -214,6 +236,18 @@ document.getElementById('localUploadBtn').addEventListener('click', async () => 
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Ошибка сервера');
+
+    // Публикуем пост на стене группы с устройства пользователя
+    // (токен привязан к его IP — с сервера ВК бы отклонил запрос)
+    const token = window.__communityToken || window.__vkToken;
+    if (!token) throw new Error('Нет токена ВК — откройте приложение внутри ВКонтакте');
+    await vkApiClient('wall.post', {
+      owner_id: `-${GROUP_ID}`,
+      from_group: 1,
+      message: caption,
+      attachments: data.attachment,
+    }, token);
+
     setStatus(status, 'Готово! Видео опубликовано в группе 🎉', 'ok');
   } catch (e) {
     setStatus(status, 'Ошибка: ' + e.message, 'error');
